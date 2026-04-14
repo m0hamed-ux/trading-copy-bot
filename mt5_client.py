@@ -1,5 +1,6 @@
 import MetaTrader5 as mt5
 from config import config
+from database import log, save_trade, update_trade_status
 
 class MT5Client:
     def __init__(self):
@@ -12,26 +13,26 @@ class MT5Client:
     def initialize(self):
         """Initialize the MT5 terminal and log in."""
         if not mt5.initialize(path=self.path):
-            print(f"MT5 initialize() failed, error code = {mt5.last_error()}")
+            log(f"MT5 initialize() failed, error code = {mt5.last_error()}", "ERROR")
             return False
 
         if not mt5.login(login=self.login, password=self.password, server=self.server):
-            print(f"MT5 login failed, error code = {mt5.last_error()}")
+            log(f"MT5 login failed, error code = {mt5.last_error()}", "ERROR")
             return False
 
-        print(f"Successfully connected to MT5 as {self.login}")
+        log(f"Successfully connected to MT5 as {self.login}")
         return True
 
     def _prepare_symbol(self, symbol):
         if not mt5.symbol_info(symbol):
-            print(f"Symbol {symbol} not found")
+            log(f"Symbol {symbol} not found", "WARNING")
             return False
         if not mt5.symbol_select(symbol, True):
-            print(f"Failed to select symbol {symbol}")
+            log(f"Failed to select symbol {symbol}", "WARNING")
             return False
         return True
 
-    def open_trade(self, symbol, action, volume=None, sl=None, tp=None, price=None):
+    def open_trade(self, symbol, action, signal_id=None, volume=None, sl=None, tp=None, price=None):
         """Open a market or pending order based on action ('BUY', 'SELL', 'BUY_LIMIT', etc.)."""
         if not self._prepare_symbol(symbol):
             return False
@@ -50,7 +51,7 @@ class MT5Client:
         }
 
         if action.upper() not in action_map:
-            print(f"Unknown action: {action}")
+            log(f"Unknown action: {action}", "ERROR")
             return False
 
         order_type = action_map[action.upper()]
@@ -81,17 +82,24 @@ class MT5Client:
         # Send order
         result = mt5.order_send(request)
         if result.retcode != mt5.TRADE_RETCODE_DONE:
-            print(f"Order send failed, retcode={result.retcode}")
+            error_msg = f"Order send failed on {symbol}, retcode={result.retcode}"
+            log(error_msg, "ERROR")
+            if signal_id:
+                save_trade(signal_id, 0, symbol, action, float(volume), float(price), sl, tp, "ERROR")
             return False
 
-        print(f"Order successfully placed: {result}")
+        ticket = result.order
+        log(f"Order successfully placed on {symbol}. Ticket: {ticket}")
+
+        if signal_id:
+             save_trade(signal_id, ticket, symbol, action, float(volume), float(price), sl, tp, "OPEN")
         return True
 
     def close_position(self, ticket):
         """Close an open position by ticket number."""
         position = mt5.positions_get(ticket=ticket)
         if not position:
-            print(f"Position {ticket} not found")
+            log(f"Position {ticket} not found when trying to close", "WARNING")
             return False
 
         position = position[0]
@@ -115,11 +123,20 @@ class MT5Client:
 
         result = mt5.order_send(request)
         if result.retcode != mt5.TRADE_RETCODE_DONE:
-            print(f"Failed to close position {ticket}, retcode={result.retcode}")
+            log(f"Failed to close position {ticket}, retcode={result.retcode}", "ERROR")
             return False
 
-        print(f"Position {ticket} closed successfully")
+        # Calculate profit roughly (or check history)
+        profit = position.profit
+        log(f"Position {ticket} closed successfully. Profit: {profit}")
+        update_trade_status(ticket, "CLOSED", profit)
         return True
+
+    def check_closed_trades(self):
+         """Helper to sync DB with MT5 history (Optional, for more accurate tracking)"""
+         # This is a bit complex for a simple bot as we need to match history orders to position tickets.
+         # For now, we update on active close above.
+         pass
 
     def get_open_positions(self):
         """Get all open positions."""

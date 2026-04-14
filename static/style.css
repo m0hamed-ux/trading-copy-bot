@@ -1,0 +1,36 @@
+/* static/style.css */
+body {
+    background-color: #121212 !important;
+}
+
+.card.bg-secondary {
+    background-color: #1e1e1e !important;
+}
+
+.card.bg-black {
+    background-color: #000000 !important;
+}
+
+.log-console {
+    height: 400px;
+    overflow-y: auto;
+    color: #00ff00; /* Hacker green */
+}
+
+.log-INFO { color: #aaaaaa; }
+.log-WARNING { color: #ffaa00; }
+.log-ERROR { color: #ff3333; font-weight: bold; }
+
+/* Custom Scrollbar for Logs */
+.log-console::-webkit-scrollbar {
+    width: 8px;
+}
+.log-console::-webkit-scrollbar-track {
+    background: #000;
+}
+.log-console::-webkit-scrollbar-thumb {
+    background: #333;
+}
+.log-console::-webkit-scrollbar-thumb:hover {
+    background: #555;
+}
